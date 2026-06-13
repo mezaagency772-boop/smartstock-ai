@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="SmartStock AI - Barcode Scanner & Product Entry">
+    <title>SmartStock AI - Scanner Portal</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+<body>
+    <div class="page-wrapper">
+        <h1>🔍 SmartStock Scanner Portal</h1>
+        <p>Scan barcodes or manually add products to inventory</p>
+
+        <div class="card" style="width: 100%; max-width: 600px;">
+            <h2>📱 Barcode Scanner</h2>
+            <div id="reader"></div>
+
+            <h2 style="margin-top: 30px;">📝 Product Details</h2>
+
+            <div>
+                <label style="color: var(--text-secondary); display: block; margin-bottom: 5px; font-weight: 500;">Barcode</label>
+                <input type="text" id="barcode" placeholder="Auto-populated from scanner">
+            </div>
+
+            <div>
+                <label style="color: var(--text-secondary); display: block; margin-bottom: 5px; font-weight: 500;">Product Name</label>
+                <input type="text" id="name" placeholder="e.g. Premium Bread">
+            </div>
+
+            <div>
+                <label style="color: var(--text-secondary); display: block; margin-bottom: 5px; font-weight: 500;">SKU (Stock Keeping Unit)</label>
+                <input type="text" id="sku" placeholder="e.g. SKU-001">
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div>
+                    <label style="color: var(--text-secondary); display: block; margin-bottom: 5px; font-weight: 500;">Cost Price (₹)</label>
+                    <input type="number" id="cost" placeholder="Wholesale price" min="0" step="0.01">
+                </div>
+                <div>
+                    <label style="color: var(--text-secondary); display: block; margin-bottom: 5px; font-weight: 500;">Selling Price (₹)</label>
+                    <input type="number" id="selling" placeholder="Retail price" min="0" step="0.01">
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div>
+                    <label style="color: var(--text-secondary); display: block; margin-bottom: 5px; font-weight: 500;">Stock Quantity</label>
+                    <input type="number" id="stock" placeholder="Units" min="0">
+                </div>
+                <div>
+                    <label style="color: var(--text-secondary); display: block; margin-bottom: 5px; font-weight: 500;">Min Stock Level</label>
+                    <input type="number" id="minStock" placeholder="Reorder point" min="0" value="5">
+                </div>
+            </div>
+
+            <div>
+                <label style="color: var(--text-secondary); display: block; margin-bottom: 5px; font-weight: 500;">Expiry Date (Optional)</label>
+                <input type="date" id="expiry">
+            </div>
+
+            <button class="btn btn-primary" onclick="submitProduct()" style="margin-top: 20px;">
+                ✅ Add to Inventory
+            </button>
+
+            <div id="message" style="margin-top: 15px;"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000/api';
+        const SHOP_ID = localStorage.getItem('shopId') || 'demo-shop-123';
+        const TOKEN = localStorage.getItem('token') || 'demo-token';
+
+        // Initialize QR Scanner
+        function onScanSuccess(decodedText) {
+            document.getElementById('barcode').value = decodedText;
+            showMessage('success', `✅ Barcode detected: ${decodedText}`);
+        }
+
+        const scanner = new Html5QrcodeScanner(
+            'reader',
+            { fps: 15, qrbox: 250 },
+            false
+        );
+
+        scanner.render(onScanSuccess, (error) => {
+            console.log('Scanner error:', error);
+        });
+
+        function showMessage(type, text) {
+            const messageDiv = document.getElementById('message');
+            const alertClass = type === 'success' ? 'alert-success' : type === 'error' ? 'alert-danger' : 'alert-warning';
+            messageDiv.innerHTML = `<div class="alert ${alertClass}"><strong>${text}</strong></div>`;
+            setTimeout(() => { messageDiv.innerHTML = ''; }, 5000);
+        }
+
+        async function submitProduct() {
+            const barcode = document.getElementById('barcode').value;
+            const name = document.getElementById('name').value;
+            const sku = document.getElementById('sku').value;
+            const costPrice = parseFloat(document.getElementById('cost').value);
+            const sellingPrice = parseFloat(document.getElementById('selling').value);
+            const currentStock = parseInt(document.getElementById('stock').value);
+            const minStock = parseInt(document.getElementById('minStock').value) || 5;
+            const expiryDate = document.getElementById('expiry').value;
+
+            if (!name || !sku || !costPrice || !sellingPrice || !currentStock) {
+                showMessage('error', '❌ Please fill all required fields');
+                return;
+            }
+
+            if (sellingPrice <= costPrice) {
+                showMessage('warning', '⚠️ Selling price should be higher than cost price');
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/products`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${TOKEN}`,
+                        'X-Shop-ID': SHOP_ID
+                    },
+                    body: JSON.stringify({
+                        barcode: barcode || null,
+                        name,
+                        sku,
+                        currentStock,
+                        minStock,
+                        costPrice,
+                        sellingPrice,
+                        expiryDate: expiryDate || null
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    showMessage('success', result.message);
+                    // Reset form
+                    document.getElementById('name').value = '';
+                    document.getElementById('sku').value = '';
+                    document.getElementById('cost').value = '';
+                    document.getElementById('selling').value = '';
+                    document.getElementById('stock').value = '';
+                    document.getElementById('expiry').value = '';
+                    document.getElementById('barcode').value = '';
+                } else {
+                    showMessage('error', result.message || 'Failed to add product');
+                }
+            } catch (error) {
+                showMessage('error', `❌ Network error: ${error.message}`);
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="SmartStock AI - Intelligent Inventory Management System">
+    <title>SmartStock AI - Dashboard</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="page-wrapper">
+        <h1>📊 SmartStock AI Dashboard</h1>
+        <p>Real-time inventory analytics powered by AI intelligence</p>
+
+        <!-- Metrics Grid -->
+        <div class="metrics-grid">
+            <div class="metric-card success">
+                <h3>Total SKUs</h3>
+                <h2 id="total-items">-</h2>
+            </div>
+            <div class="metric-card critical">
+                <h3>Low Stock Items</h3>
+                <h2 id="low-stock">-</h2>
+            </div>
+            <div class="metric-card warning">
+                <h3>Inventory Value</h3>
+                <h2 id="inventory-value">-</h2>
+            </div>
+            <div class="metric-card success">
+                <h3>Health Score</h3>
+                <h2 id="health-score">-</h2>
+            </div>
+        </div>
+
+        <!-- AI Alerts Feed -->
+        <div class="card" style="width: 100%; max-width: 900px;">
+            <div class="card-header">
+                <h2>🤖 AI Intelligence Feed</h2>
+                <span id="last-updated" style="font-size: 12px; color: var(--text-muted);"></span>
+            </div>
+            <div id="ai-feed" style="max-height: 600px; overflow-y: auto;">
+                <div class="alert alert-info">
+                    <div class="alert-title">⏳ Loading Intelligence Engine...</div>
+                    <p>Initializing AI analysis system</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000/api';
+        const SHOP_ID = localStorage.getItem('shopId') || 'demo-shop-123';
+        const TOKEN = localStorage.getItem('token') || 'demo-token';
+
+        async function fetchDashboardFeed() {
+            try {
+                const response = await fetch(`${API_BASE}/dashboard/feed`, {
+                    headers: {
+                        'Authorization': `Bearer ${TOKEN}`,
+                        'X-Shop-ID': SHOP_ID,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!response.ok) throw new Error('Failed to fetch');
+                const data = await response.json();
+
+                if (data.success) {
+                    updateDashboard(data);
+                }
+            } catch (error) {
+                console.error('Dashboard error:', error);
+            }
+        }
+
+        function updateDashboard(data) {
+            // Update metrics
+            document.getElementById('total-items').textContent = data.summary.totalItems;
+            document.getElementById('low-stock').textContent = data.summary.lowStockCount;
+            document.getElementById('inventory-value').textContent = `₹${data.financials.totalInventoryValue.toLocaleString()}`;
+            document.getElementById('health-score').textContent = `${data.summary.healthScore}%`;
+            document.getElementById('last-updated').textContent = `Updated: ${new Date().toLocaleTimeString()}`;
+
+            // Update alerts feed
+            const feedView = document.getElementById('ai-feed');
+            feedView.innerHTML = '';
+
+            if (data.alerts.length === 0) {
+                feedView.innerHTML = `
+                    <div class="alert alert-success">
+                        <div class="alert-title">✅ All Systems Operational</div>
+                        <p>Your inventory is in excellent condition. No critical alerts.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            data.alerts.forEach(alert => {
+                const alertClass = `alert alert-${alert.severity === 'critical' ? 'danger' : alert.severity === 'warning' ? 'warning' : 'info'}`;
+                feedView.innerHTML += `
+                    <div class="${alertClass}">
+                        <div class="alert-title">${alert.icon} ${alert.title}</div>
+                        <p>${alert.message}</p>
+                        <small><strong>Action:</strong> ${alert.action}</small>
+                    </div>
+                `;
+            });
+        }
+
+        // Load immediately and refresh every 10 seconds
+        fetchDashboardFeed();
+        setInterval(fetchDashboardFeed, 10000);
+    </script>
+</body>
+</html>
